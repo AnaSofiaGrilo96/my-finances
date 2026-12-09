@@ -79,6 +79,7 @@ create table if not exists public.recurrences (
   tags          text[] not null default '{}',
   notes         text,
   frequency     text not null default 'monthly' check (frequency in ('daily','weekly','biweekly','monthly','yearly')),
+  every_n       int  not null default 1 check (every_n between 1 and 99), -- de x em x (ex.: 3 + weekly = de 3 em 3 semanas)
   installments  int,                           -- parcelado: n.º de parcelas (null = fixo)
   total_amount  numeric(14,2),                 -- parcelado: valor total (amount é o valor de cada parcela)
   start_date    date not null,                 -- data da 1.ª ocorrência
@@ -87,6 +88,9 @@ create table if not exists public.recurrences (
   active        boolean not null default true,
   created_at    timestamptz not null default now()
 );
+
+-- 09/12: "de x em x" nas recorrências (para BDs criadas antes desta coluna)
+alter table public.recurrences add column if not exists every_n int not null default 1 check (every_n between 1 and 99);
 
 create index if not exists transactions_recurrence_idx on public.transactions (recurrence_id, date);
 

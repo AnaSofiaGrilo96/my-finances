@@ -11,7 +11,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { DataService } from '../../core/data.service';
-import { FREQUENCIES, Frequency, Transaction, TransactionKind, splitInstallments } from '../../core/models';
+import { FREQUENCIES, Frequency, Transaction, TransactionKind, freqEachText, freqLabelText, freqUnit, splitInstallments } from '../../core/models';
 import { addDays, fromIso, occurrenceDate, todayIso, toIso } from '../../core/dates';
 import { UiService } from '../../shared/ui.service';
 import { IconBadge } from '../../shared/icon-badge';
@@ -159,6 +159,11 @@ export function openTransactionDialog(dialog: MatDialog, data: TransactionDialog
                       @for (f of frequencies; track f.id) { <mat-option [value]="f.id">{{ f.label }}</mat-option> }
                     </mat-select>
                   </mat-form-field>
+                  <mat-form-field class="small every" subscriptSizing="dynamic">
+                    <mat-label>A cada</mat-label>
+                    <input matInput type="number" min="1" max="99" [(ngModel)]="every" name="every" />
+                    <span matTextSuffix>{{ unit() }}</span>
+                  </mat-form-field>
                   @if (repeat === 'installments') {
                     <mat-form-field class="small" subscriptSizing="dynamic">
                       <mat-label>Parcelas</mat-label>
@@ -189,7 +194,7 @@ export function openTransactionDialog(dialog: MatDialog, data: TransactionDialog
               <div class="rec-box">
                 <mat-icon>repeat</mat-icon>
                 <div>
-                  @if (r.installments) { Parcela {{ tx!.installment_no }}/{{ r.installments }} } @else { Recorrência {{ freqLabel(r.frequency).toLowerCase() }}{{ r.active ? '' : ' (terminada)' }} }
+                  @if (r.installments) { Parcela {{ tx!.installment_no }}/{{ r.installments }} } @else { Recorrência {{ freqLabel(r.frequency, r.every_n).toLowerCase() }}{{ r.active ? '' : ' (terminada)' }} }
                   <span class="hint">Ao guardar, perguntamos se a alteração é só para este ou também para os próximos. Mudar a data ou a frequência "para este e os próximos" desloca os seguintes.</span>
                 </div>
               </div>
@@ -200,6 +205,11 @@ export function openTransactionDialog(dialog: MatDialog, data: TransactionDialog
                     <mat-select [(ngModel)]="frequency" name="frequency">
                       @for (f of frequencies; track f.id) { <mat-option [value]="f.id">{{ f.label }}</mat-option> }
                     </mat-select>
+                  </mat-form-field>
+                  <mat-form-field class="small every" subscriptSizing="dynamic">
+                    <mat-label>A cada</mat-label>
+                    <input matInput type="number" min="1" max="99" [(ngModel)]="every" name="every" />
+                    <span matTextSuffix>{{ unit() }}</span>
                   </mat-form-field>
                 </div>
               }
@@ -274,7 +284,8 @@ export function openTransactionDialog(dialog: MatDialog, data: TransactionDialog
     .chip { border: 1.5px solid var(--mat-sys-outline); background: none; color: inherit; font: inherit; font-size: 15px; padding: 10px 22px; border-radius: 999px; cursor: pointer; }
     .chip.on { background: var(--mat-sys-primary); border-color: var(--mat-sys-primary); color: var(--mat-sys-on-primary); font-weight: 600; }
     .repeat-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
-    .small { flex: 1; min-width: 140px; }
+    .small { flex: 1; min-width: 150px; }
+    .small.every { flex: .8; min-width: 120px; }
     .hint { font-size: 12.5px; color: var(--mat-sys-on-surface-variant); margin: 8px 0 0; }
     .rec-box { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
     .rec-box .hint { display: block; }
@@ -367,6 +378,10 @@ export class TransactionDialog {
   notes = this.src?.notes ?? '';
   repeat: RepeatMode = this.input.repeat ?? 'none';
   frequency: Frequency = this.data.recurrences().find((r) => r.id === this.tx?.recurrence_id)?.frequency ?? 'monthly';
+  /** "De x em x" (09/12): 1 = todas as semanas/meses/…; 3 + Semanal = de 3 em 3 semanas. */
+  every: number | null = this.data.recurrences().find((r) => r.id === this.tx?.recurrence_id)?.every_n ?? 1;
+  everyN() { const n = Math.floor(Number(this.every) || 1); return Math.min(99, Math.max(1, n)); }
+  unit() { return freqUnit(this.frequency, this.everyN()); }
   installments: number | null = 12;
   times: number | null = null;
 
@@ -511,8 +526,8 @@ export class TransactionDialog {
   fmt(v: number) { return formatMoney(v); }
 
   // ---------- repetição ----------
-  freqLabel(f: Frequency) { return FREQUENCIES.find((x) => x.id === f)?.label ?? f; }
-  freqEach() { return FREQUENCIES.find((x) => x.id === this.frequency)?.each ?? ''; }
+  freqLabel(f: Frequency, every = 1) { return freqLabelText(f, every); }
+  freqEach() { return freqEachText(this.frequency, this.everyN()); }
   preview() {
     const n = Math.floor(Number(this.installments) || 0);
     const total = this.amount;
@@ -520,7 +535,7 @@ export class TransactionDialog {
     const parts = splitInstallments(total, n);
     const start = toIso(this.dateValue);
     const f = (iso: string) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
-    return { n, each: formatMoney(parts[0]), lastAmount: formatMoney(parts[n - 1]), rest: parts[n - 1] !== parts[0], first: f(start), last: f(occurrenceDate(start, this.frequency, n - 1)) };
+    return { n, each: formatMoney(parts[0]), lastAmount: formatMoney(parts[n - 1]), rest: parts[n - 1] !== parts[0], first: f(start), last: f(occurrenceDate(start, this.frequency, n - 1, this.everyN())) };
   }
 
   // ---------- guardar ----------
@@ -549,7 +564,7 @@ export class TransactionDialog {
       if (this.isEdit) {
         const full: Transaction = { id: this.tx!.id, ...p };
         const rule = this.recurrence();
-        const freqChanged = !!rule && rule.active && this.frequency !== rule.frequency;
+        const freqChanged = !!rule && rule.active && (this.frequency !== rule.frequency || this.everyN() !== rule.every_n);
         if (this.tx!.recurrence_id && (this.changedBeyondPaid(p) || freqChanged)) {
           // Pertence a uma recorrência e mudou algo além do estado: perguntar o alcance (como na outra aplicação de gestão de finanças).
           this.busy.set(false);
@@ -557,16 +572,16 @@ export class TransactionDialog {
           if (!scope) return;
           this.busy.set(true);
           if (scope === 'one') await this.data.saveDetached(full);   // (a frequência só faz sentido para a série: ignora-se)
-          else await this.data.saveAndFollowing(full, this.tx!.date, freqChanged ? this.frequency : undefined);
+          else await this.data.saveAndFollowing(full, this.tx!.date, freqChanged ? this.frequency : undefined, freqChanged ? this.everyN() : undefined);
         } else {
           await this.data.saveTransaction(full);
         }
       } else if (this.repeat === 'installments') {
         const n = Math.floor(Number(this.installments));
-        await this.data.createRecurrence({ kind: p.kind, amount: splitInstallments(p.amount, n)[0], total_amount: p.amount, installments: n, frequency: this.frequency, description: p.description, account_id: p.account_id, to_account_id: p.to_account_id, category_id: p.category_id, tags: [], notes: p.notes, start_date: date, end_date: null }, this.paid);
+        await this.data.createRecurrence({ kind: p.kind, amount: splitInstallments(p.amount, n)[0], total_amount: p.amount, installments: n, frequency: this.frequency, every_n: this.everyN(), description: p.description, account_id: p.account_id, to_account_id: p.to_account_id, category_id: p.category_id, tags: [], notes: p.notes, start_date: date, end_date: null }, this.paid);
       } else if (this.repeat === 'fixed') {
         const times = this.times && this.times > 1 ? Math.floor(this.times) : null;
-        await this.data.createRecurrence({ kind: p.kind, amount: p.amount, total_amount: null, installments: null, frequency: this.frequency, description: p.description, account_id: p.account_id, to_account_id: p.to_account_id, category_id: p.category_id, tags: [], notes: p.notes, start_date: date, end_date: times ? occurrenceDate(date, this.frequency, times - 1) : null }, this.paid);
+        await this.data.createRecurrence({ kind: p.kind, amount: p.amount, total_amount: null, installments: null, frequency: this.frequency, every_n: this.everyN(), description: p.description, account_id: p.account_id, to_account_id: p.to_account_id, category_id: p.category_id, tags: [], notes: p.notes, start_date: date, end_date: times ? occurrenceDate(date, this.frequency, times - 1, this.everyN()) : null }, this.paid);
       } else {
         await this.data.saveTransaction(p);
       }

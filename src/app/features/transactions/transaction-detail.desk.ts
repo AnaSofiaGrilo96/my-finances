@@ -5,7 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { DataService } from '../../core/data.service';
-import { FREQUENCIES, Transaction, TransactionKind } from '../../core/models';
+import { Transaction, TransactionKind, freqLabelText } from '../../core/models';
 import { fromIso, toIso, todayIso } from '../../core/dates';
 import { formatMoney } from '../../shared/money.pipe';
 import { IconBadge } from '../../shared/icon-badge';
@@ -257,7 +257,7 @@ export class TransactionDetailDesk {
     if (t.installment_no) return `Parcela ${t.installment_no}${this.rec()?.installments ? '/' + this.rec()!.installments : ''}`;
     return t.kind === 'income' ? 'Receita fixa' : t.kind === 'transfer' ? 'Transferência fixa' : 'Despesa fixa';
   }
-  freqLabel() { const f = this.rec()?.frequency; return f ? (FREQUENCIES.find((x) => x.id === f)?.label.toLowerCase() ?? '') : ''; }
+  freqLabel() { const r = this.rec(); return r ? freqLabelText(r.frequency, r.every_n).toLowerCase() : ''; }
   longDate() { return LONG_DATE.format(fromIso(this.t().date)).replace(/ de (\p{L})/u, (_m, c: string) => ' de ' + c.toUpperCase()); }
   dateObj() { return fromIso(this.t().date); }
   today() { return fromIso(todayIso()); }

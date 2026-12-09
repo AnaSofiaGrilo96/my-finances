@@ -84,7 +84,8 @@ export function withDay(iso: string, day: number): string {
 }
 
 /** Data da ocorrência n (0 = primeira) de uma recorrência. */
-export function occurrenceDate(start: string, frequency: 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'yearly', n: number): string {
+export function occurrenceDate(start: string, frequency: 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'yearly', n: number, every = 1): string {
+  n *= Math.max(1, Math.floor(every || 1)); // "de x em x" (09/12): a ocorrência n fica n·x unidades depois do início
   switch (frequency) {
     case 'daily': return addDays(start, n);
     case 'weekly': return addDays(start, 7 * n);
@@ -100,7 +101,8 @@ export function diffDays(a: string, b: string): number {
 }
 
 /** Inverso de `occurrenceDate`: a data de início tal que a ocorrência `n` caia em `date` (para o mensal, aproximado ao fim do mês). */
-export function startForOccurrence(date: string, frequency: 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'yearly', n: number): string {
+export function startForOccurrence(date: string, frequency: 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'yearly', n: number, every = 1): string {
+  n *= Math.max(1, Math.floor(every || 1));
   switch (frequency) {
     case 'daily': return addDays(date, -n);
     case 'weekly': return addDays(date, -7 * n);

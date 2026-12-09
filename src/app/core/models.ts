@@ -61,6 +61,22 @@ export const FREQUENCIES: { id: Frequency; label: string; each: string }[] = [
   { id: 'yearly', label: 'Anual', each: 'todos os anos' },
 ];
 
+const FREQ_UNITS: Record<Frequency, [string, string]> = {
+  daily: ['dia', 'dias'], weekly: ['semana', 'semanas'], biweekly: ['quinzena', 'quinzenas'], monthly: ['mês', 'meses'], yearly: ['ano', 'anos'],
+};
+/** Unidade da frequência no singular/plural (para o campo "A cada"). */
+export function freqUnit(f: Frequency, n: number): string { return FREQ_UNITS[f][n === 1 ? 0 : 1]; }
+/** "todas as semanas" / "de 3 em 3 semanas". */
+export function freqEachText(f: Frequency, every = 1): string {
+  const n = Math.max(1, Math.floor(every || 1));
+  return n === 1 ? (FREQUENCIES.find((x) => x.id === f)?.each ?? '') : `de ${n} em ${n} ${freqUnit(f, n)}`;
+}
+/** "Semanal" / "A cada 3 semanas". */
+export function freqLabelText(f: Frequency, every = 1): string {
+  const n = Math.max(1, Math.floor(every || 1));
+  return n === 1 ? (FREQUENCIES.find((x) => x.id === f)?.label ?? f) : `A cada ${n} ${freqUnit(f, n)}`;
+}
+
 /** Regra de recorrência (fixa ou parcelada). As ocorrências são movimentos com recurrence_id = id. */
 export interface Recurrence {
   id: string;
@@ -73,6 +89,7 @@ export interface Recurrence {
   tags: string[];
   notes: string | null;
   frequency: Frequency;
+  every_n: number; // de quantas em quantas unidades da frequência (1 = todas; 3 + semanal = de 3 em 3 semanas)
   installments: number | null; // parcelado: n.º de parcelas; null = fixo
   total_amount: number | null; // parcelado: valor total
   start_date: string;

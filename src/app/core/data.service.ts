@@ -293,7 +293,7 @@ export class DataService {
       let n = from;
       for (;;) {
         if (r.installments && n >= r.installments) break;
-        const date = occurrenceDate(r.start_date, r.frequency, n);
+        const date = occurrenceDate(r.start_date, r.frequency, n, r.every_n);
         if (date > limit || (r.end_date && date > r.end_date)) break;
         rows.push({ date, kind: r.kind, amount: parts ? parts[n] : r.amount, description: r.description, account_id: r.account_id, to_account_id: r.to_account_id,
           category_id: r.category_id, paid: false, notes: r.notes, tags: r.tags, recurrence_id: r.id, installment_no: r.installments ? n + 1 : null });
@@ -386,7 +386,7 @@ export class DataService {
     } else {
       // retomar: próxima ocorrência depois de hoje, mantendo o ritmo original
       let n = 0, next = rec.start_date;
-      while (next <= todayIso() && n < 5000) { n++; next = occurrenceDate(rec.start_date, rec.frequency, n); }
+      while (next <= todayIso() && n < 5000) { n++; next = occurrenceDate(rec.start_date, rec.frequency, n, rec.every_n); }
       patch = rec.installments ? { active } : { active, start_date: next, generated: 0, end_date: null };
     }
     const { data, error } = await this.sb.from('recurrences').update(patch).eq('id', id).select().single();
@@ -421,7 +421,7 @@ export class DataService {
    *   movimento com o novo ritmo (nas parceladas a numeração das parcelas continua).
    * `prevDate` é a data que o movimento tinha antes da edição.
    */
-  async saveAndFollowing(t: Transaction, prevDate: string, newFrequency?: Frequency): Promise<void> {
+  async saveAndFollowing(t: Transaction, prevDate: string, newFrequency?: Frequency, newEvery?: number): Promise<void> {
     await this.saveTransaction(t);
     const id = t.recurrence_id!;
     const fields = { kind: t.kind, description: t.description, account_id: t.account_id, to_account_id: t.to_account_id, category_id: t.category_id, notes: t.notes };
@@ -429,13 +429,14 @@ export class DataService {
     const delta = diffDays(prevDate, t.date);
     if (rule) {
       const patch: Partial<Recurrence> = rule.installments ? { ...fields } : { ...fields, amount: t.amount };
-      const freqChanged = !!newFrequency && newFrequency !== rule.frequency;
+      const freqChanged = !!newFrequency && (newFrequency !== rule.frequency || (newEvery ?? rule.every_n) !== rule.every_n);
       if (freqChanged) {
         // Novo ritmo: este movimento passa a ser a referência; o que vinha depois é regenerado
         const { error } = await this.sb.from('transactions').delete().eq('recurrence_id', id).eq('paid', false).gt('date', prevDate).neq('id', t.id);
         if (error) throw error;
         const n = rule.installments ? (t.installment_no ?? 1) : 1;   // ocorrências já contadas (esta inclusive)
-        Object.assign(patch, { frequency: newFrequency, start_date: startForOccurrence(t.date, newFrequency!, n - 1), generated: n });
+        const every = newEvery ?? rule.every_n;
+        Object.assign(patch, { frequency: newFrequency, every_n: every, start_date: startForOccurrence(t.date, newFrequency!, n - 1, every), generated: n });
         await this.updateRecurrence(id, patch, addDays(prevDate, 1));
         await this.generateRecurrences(addMonthsIso(todayIso(), 12), true);
         return;
@@ -637,7 +638,7 @@ function numAccount(a: Account): Account {
 }
 
 function numRec(r: Recurrence): Recurrence {
-  return { ...r, amount: Number(r.amount), total_amount: r.total_amount == null ? null : Number(r.total_amount), tags: r.tags ?? [], frequency: r.frequency ?? 'monthly' };
+  return { ...r, amount: Number(r.amount), total_amount: r.total_amount == null ? null : Number(r.total_amount), tags: r.tags ?? [], frequency: r.frequency ?? 'monthly', every_n: Number(r.every_n ?? 1) || 1 };
 }
 
 function numTx(t: Transaction): Transaction {
